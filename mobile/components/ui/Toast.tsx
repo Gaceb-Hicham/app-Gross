@@ -11,8 +11,11 @@ export function Toast() {
     const { toast, hideToast } = useUIStore();
     const translateY = React.useRef(new Animated.Value(-100)).current;
 
+    // Check if toast exists (not null) instead of toast.visible
+    const isVisible = toast !== null;
+
     useEffect(() => {
-        if (toast.visible) {
+        if (isVisible) {
             Animated.spring(translateY, {
                 toValue: 0,
                 useNativeDriver: true,
@@ -32,9 +35,9 @@ export function Toast() {
                 useNativeDriver: true,
             }).start();
         }
-    }, [toast.visible]);
+    }, [isVisible, hideToast, translateY]);
 
-    if (!toast.visible) return null;
+    if (!isVisible) return null;
 
     const getConfig = () => {
         switch (toast.type) {

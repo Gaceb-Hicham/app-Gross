@@ -9,7 +9,7 @@ function TabBarIcon({ name, color, badge }: { name: keyof typeof Ionicons.glyphM
     return (
         <View>
             <Ionicons name={name} size={24} color={color} />
-            {badge && badge > 0 && (
+            {badge !== undefined && badge > 0 && (
                 <View style={styles.badge}>
                     <Text style={styles.badgeText}>{badge > 9 ? '9+' : badge}</Text>
                 </View>
