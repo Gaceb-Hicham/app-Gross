@@ -1,0 +1,4 @@
+# Database directory
+*.db
+*.db-wal
+*.db-shm
