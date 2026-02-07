@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAuthStore } from '@/stores';
 import { Colors } from '@/constants/theme';
+import { Toast } from '@/components';
 
 export default function RootLayout() {
     const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -15,6 +16,7 @@ export default function RootLayout() {
     return (
         <>
             <StatusBar style="dark" />
+            <Toast />
             <Stack
                 screenOptions={{
                     headerStyle: { backgroundColor: Colors.white },
@@ -26,11 +28,12 @@ export default function RootLayout() {
             >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen name="store" options={{ headerShown: false }} />
                 <Stack.Screen name="product/[id]" options={{ title: 'Product Details' }} />
                 <Stack.Screen name="campaign/[id]" options={{ title: 'Campaign' }} />
-                <Stack.Screen name="store/[id]" options={{ title: 'Store' }} />
                 <Stack.Screen name="cart" options={{ title: 'Shopping Cart' }} />
                 <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
+                <Stack.Screen name="order-confirmation" options={{ headerShown: false }} />
                 <Stack.Screen name="order/[id]" options={{ title: 'Order Details' }} />
                 <Stack.Screen name="search" options={{ title: 'Search', headerShown: false }} />
                 <Stack.Screen name="settings" options={{ title: 'Settings' }} />
@@ -41,3 +44,4 @@ export default function RootLayout() {
         </>
     );
 }
+
