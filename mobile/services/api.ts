@@ -1,8 +1,49 @@
 // Bloom Mobile - API Client Service
-import { API_CONFIG } from '@/constants/config';
+// Supports both local SQLite and remote server modes
+import { STORAGE_MODE, API_CONFIG } from '@/constants/config';
 import * as SecureStore from 'expo-secure-store';
+import { initDatabase } from './database';
+import { seedDatabase } from './seedData';
+import * as LocalApi from './localApi';
 
 const TOKEN_KEY = 'bloom_auth_token';
+
+// Database initialization state
+let isLocalInitialized = false;
+let initPromise: Promise<void> | null = null;
+
+// Initialize local database once
+async function initLocal() {
+    if (isLocalInitialized) return;
+    if (initPromise) return initPromise;
+
+    initPromise = (async () => {
+        try {
+            console.log('[API] Initializing local mode...');
+
+            // Step 1: Init database structure
+            initDatabase();
+            console.log('[API] Database opened');
+
+            // Wait a bit for tables to be created
+            await new Promise(resolve => setTimeout(resolve, 500));
+
+            // Step 2: Seed data
+            await seedDatabase();
+            console.log('[API] Database seeded');
+
+            // Step 3: Init local API (load saved user)
+            await LocalApi.initLocalApi();
+            console.log('[API] Local API ready');
+
+            isLocalInitialized = true;
+        } catch (e) {
+            console.error('[API] Local init error:', e);
+        }
+    })();
+
+    return initPromise;
+}
 
 class ApiClient {
     private baseUrl: string;
@@ -11,13 +52,18 @@ class ApiClient {
     constructor() {
         this.baseUrl = API_CONFIG.baseUrl;
         this.loadToken();
+
+        // Auto-init local mode
+        if (STORAGE_MODE === 'local') {
+            initLocal();
+        }
     }
 
     private async loadToken() {
         try {
             this.token = await SecureStore.getItemAsync(TOKEN_KEY);
         } catch (e) {
-            console.log('Could not load token');
+            console.log('[API] Could not load token');
         }
     }
 
@@ -64,8 +110,25 @@ class ApiClient {
         return data;
     }
 
+    // Ensure local mode is ready
+    private async ensureLocal() {
+        if (STORAGE_MODE === 'local') {
+            await initLocal();
+        }
+    }
+
     // Auth
     async login(email: string, password: string) {
+        await this.ensureLocal();
+
+        if (STORAGE_MODE === 'local') {
+            const res = await LocalApi.localLogin(email, password);
+            if (res.success && res.data?.token) {
+                await this.setToken(res.data.token);
+            }
+            return res;
+        }
+
         const res = await this.request<any>('/auth/login', {
             method: 'POST',
             body: JSON.stringify({ email, password }),
@@ -77,6 +140,16 @@ class ApiClient {
     }
 
     async register(email: string, password: string, name: string, phone?: string) {
+        await this.ensureLocal();
+
+        if (STORAGE_MODE === 'local') {
+            const res = await LocalApi.localRegister(email, password, name, phone);
+            if (res.success && res.data?.token) {
+                await this.setToken(res.data.token);
+            }
+            return res;
+        }
+
         const res = await this.request<any>('/auth/register', {
             method: 'POST',
             body: JSON.stringify({ email, password, name, phone }),
@@ -88,11 +161,19 @@ class ApiClient {
     }
 
     async logout() {
-        await this.request('/auth/logout', { method: 'POST' }).catch(() => { });
+        if (STORAGE_MODE === 'local') {
+            await LocalApi.localLogout();
+        } else {
+            await this.request('/auth/logout', { method: 'POST' }).catch(() => { });
+        }
         await this.clearToken();
     }
 
     async getMe() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetMe();
+        }
         return this.request<any>('/auth/me');
     }
 
@@ -109,38 +190,70 @@ class ApiClient {
 
     // Products
     async getProducts(params?: Record<string, string>) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetProducts(params);
+        }
         const query = params ? '?' + new URLSearchParams(params).toString() : '';
         return this.request<any>(`/products${query}`);
     }
 
     async getProduct(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetProduct(id);
+        }
         return this.request<any>(`/products/${id}`);
     }
 
     async getFeaturedProducts() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetFeaturedProducts();
+        }
         return this.request<any>('/products/featured/home');
     }
 
     // Categories
     async getCategories() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetCategories();
+        }
         return this.request<any>('/categories');
     }
 
     async getCategory(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetCategory(id);
+        }
         return this.request<any>(`/categories/${id}`);
     }
 
     // Stores
     async getStores(params?: Record<string, string>) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetStores(params);
+        }
         const query = params ? '?' + new URLSearchParams(params).toString() : '';
         return this.request<any>(`/stores${query}`);
     }
 
     async getStore(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetStore(id);
+        }
         return this.request<any>(`/stores/${id}`);
     }
 
     async getStoreProducts(id: string, page = 1) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetStoreProducts(id, page);
+        }
         return this.request<any>(`/stores/${id}/products?page=${page}`);
     }
 
@@ -150,15 +263,27 @@ class ApiClient {
 
     // Campaigns
     async getCampaigns(params?: Record<string, string>) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetCampaigns(params);
+        }
         const query = params ? '?' + new URLSearchParams(params).toString() : '';
         return this.request<any>(`/campaigns${query}`);
     }
 
     async getCampaign(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetCampaign(id);
+        }
         return this.request<any>(`/campaigns/${id}`);
     }
 
     async joinCampaign(id: string, quantity = 1, size?: string, color?: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localJoinCampaign(id, quantity);
+        }
         return this.request<any>(`/campaigns/${id}/join`, {
             method: 'POST',
             body: JSON.stringify({ quantity, size, color }),
@@ -175,10 +300,18 @@ class ApiClient {
 
     // Cart
     async getCart() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetCart();
+        }
         return this.request<any>('/cart');
     }
 
     async addToCart(productId: string, quantity = 1, campaignId?: string, size?: string, color?: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localAddToCart(productId, quantity, campaignId, size, color);
+        }
         return this.request<any>('/cart/add', {
             method: 'POST',
             body: JSON.stringify({ productId, quantity, campaignId, size, color }),
@@ -186,6 +319,10 @@ class ApiClient {
     }
 
     async updateCartItem(id: string, quantity: number) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localUpdateCartItem(id, quantity);
+        }
         return this.request<any>(`/cart/${id}`, {
             method: 'PUT',
             body: JSON.stringify({ quantity }),
@@ -193,19 +330,35 @@ class ApiClient {
     }
 
     async removeFromCart(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localRemoveFromCart(id);
+        }
         return this.request<any>(`/cart/${id}`, { method: 'DELETE' });
     }
 
     async clearCart() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localClearCart();
+        }
         return this.request<any>('/cart', { method: 'DELETE' });
     }
 
     // Orders
     async getOrders() {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetOrders();
+        }
         return this.request<any>('/orders');
     }
 
     async getOrder(id: string) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localGetOrder(id);
+        }
         return this.request<any>(`/orders/${id}`);
     }
 
@@ -216,6 +369,10 @@ class ApiClient {
         paymentMethod: string;
         notes?: string;
     }) {
+        await this.ensureLocal();
+        if (STORAGE_MODE === 'local') {
+            return LocalApi.localCreateOrder(data);
+        }
         return this.request<any>('/orders', { method: 'POST', body: JSON.stringify(data) });
     }
 
